@@ -42,7 +42,6 @@ const mockConfig: WolPlatformConfig = {
     {
       name: 'Gaming PC',
       mac: 'AA:BB:CC:DD:EE:FF',
-      host: '192.0.2.1',
       broadcastAddress: '255.255.255.255',
       pingInterval: 10,
       pingTimeout: 1,
