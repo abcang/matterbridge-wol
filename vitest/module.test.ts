@@ -31,6 +31,31 @@ import initializePlugin, {
   type WolPlatformConfig,
 } from '../src/module.js';
 
+vi.mock('node:child_process', () => ({
+  exec: vi.fn((command: string, optionsOrCallback: unknown, maybeCallback?: unknown) => {
+    const callback = typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback;
+    if (typeof callback !== 'function') return;
+
+    const succeeded = !command.includes('process.exit(7)') && !command.includes('shutdown failed');
+    queueMicrotask(() =>
+      callback(
+        succeeded ? null : { code: 7, message: 'Command failed', signal: null },
+        succeeded ? 'shutdown succeeded' : '',
+        succeeded ? '' : 'shutdown failed',
+      ),
+    );
+  }),
+  spawn: vi.fn(() => {
+    const child = {
+      once: (event: string, listener: (value?: number | Error) => void) => {
+        if (event === 'close') queueMicrotask(() => listener(1));
+        return child;
+      },
+    };
+    return child;
+  }),
+}));
+
 const NAME = 'WolPlugin';
 const MATTER_PORT = 6001;
 
