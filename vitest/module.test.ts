@@ -1,21 +1,12 @@
 /**
  * @file vitest/module.test.ts
- * @description This file contains the tests for the plugin template.
- * @author Luca Liguori
- */
-
-/* oxlint-disable vitest/no-conditional-expect */
-
-/**
- * WARNING!!!
- * The tests in this unit are supposed to run sequentially because they depend on the Matterbridge/Matter state.
- * Is not possible for timing reasons to create and destroy a Matter node each test to keep isolation.
+ * @description This file contains the tests for the Wake on LAN plugin.
+ * @author abcang
  */
 
 import type { PlatformMatterbridge } from 'matterbridge';
 import { LogLevel } from 'matterbridge/logger';
-import type { ActionContext } from 'matterbridge/matter';
-import { OnOff, Thermostat } from 'matterbridge/matter/clusters';
+import { OnOff } from 'matterbridge/matter/clusters';
 import {
   addMatterbridge,
   createServerNode,
@@ -27,20 +18,38 @@ import {
   loggerLogSpy,
   setDebug,
   setupTest,
-  startServerNode,
   stopServerNode,
 } from 'matterbridge/test-utils/vitest';
 
-import initializePlugin, { TemplatePlatform, type TemplatePlatformConfig } from '../src/module.js';
+import initializePlugin, {
+  normalizeMacAddress,
+  pingHost,
+  runCommand,
+  runCommandDetailed,
+  sendWakeOnLan,
+  WolPlatform,
+  type WolPlatformConfig,
+} from '../src/module.js';
 
-const NAME = 'TemplatePlugin';
-const MATTER_PORT = 6000;
-const MATTER_CREATE_ONLY = true;
+const NAME = 'WolPlugin';
+const MATTER_PORT = 6001;
 
-const mockConfig: TemplatePlatformConfig = {
-  name: 'matterbridge-plugin-template',
+const mockConfig: WolPlatformConfig = {
+  name: 'matterbridge-wol',
   type: 'DynamicPlatform',
   version: '1.0.0',
+  devices: [
+    {
+      name: 'Gaming PC',
+      mac: 'AA:BB:CC:DD:EE:FF',
+      host: '192.0.2.1',
+      broadcastAddress: '255.255.255.255',
+      pingInterval: 10,
+      pingTimeout: 1,
+      startGraceTime: 0,
+      shutdownCommand: 'echo shutdown',
+    },
+  ],
   whiteList: [],
   blackList: [],
   debug: false,
@@ -49,14 +58,13 @@ const mockConfig: TemplatePlatformConfig = {
 
 await setupTest(NAME, false);
 
-describe('Matterbridge Plugin Template', () => {
-  let instance: TemplatePlatform;
+describe('Matterbridge Wake on LAN plugin', () => {
+  let instance: WolPlatform;
   let matterbridge: PlatformMatterbridge;
 
   beforeAll(async () => {
     await createTestEnvironment();
     await createServerNode(MATTER_PORT);
-    if (!MATTER_CREATE_ONLY) await startServerNode();
     matterbridge = getMatterbridge('bridge');
   });
 
@@ -69,138 +77,194 @@ describe('Matterbridge Plugin Template', () => {
   });
 
   afterAll(async () => {
-    if (MATTER_CREATE_ONLY) await flushServerNode();
-    else await stopServerNode();
+    await flushServerNode();
     await destroyTestEnvironment();
     vi.restoreAllMocks();
   });
 
-  it('should throw an error if matterbridge is not the required version', () => {
-    expect(() => new TemplatePlatform({ ...matterbridge, matterbridgeVersion: '2.0.0' }, log, mockConfig)).toThrow(
-      'This plugin requires Matterbridge version >= "3.11.7". Please update Matterbridge from 2.0.0 to the latest version in the frontend.',
-    );
+  it('should normalize valid MAC addresses', () => {
+    expect(normalizeMacAddress('AA:BB:CC:DD:EE:FF')).toBe('aabbccddeeff');
+    expect(normalizeMacAddress('AA-BB-CC-DD-EE-FF')).toBe('aabbccddeeff');
   });
 
-  it('should create an instance of the platform', async () => {
+  it('should reject invalid MAC addresses', () => {
+    expect(normalizeMacAddress('not-a-mac')).toBeUndefined();
+  });
+
+  it('should reject Wake on LAN with an invalid MAC address', async () => {
+    await expect(sendWakeOnLan('not-a-mac')).rejects.toThrow('Invalid MAC address');
+  });
+
+  it('should run commands successfully and return their exit result', async () => {
+    await expect(runCommand('node -e "process.exit(0)"')).resolves.toBe(true);
+    await expect(runCommand('node -e "process.exit(7)"')).resolves.toBe(false);
+  });
+
+  it('should report an unreachable host from ping', async () => {
+    await expect(pingHost('192.0.2.1', 0)).resolves.toBe(false);
+  });
+
+  it('should capture command output and errors', async () => {
+    const result = await runCommandDetailed('node -e "process.stderr.write(\'shutdown failed\'); process.exit(7)"');
+    expect(result.succeeded).toBe(false);
+    expect(result.exitCode).toBe(7);
+    expect(result.stderr).toBe('shutdown failed');
+  });
+
+  it('should throw an error if Matterbridge is not supported', () => {
+    expect(() => new WolPlatform({ ...matterbridge, matterbridgeVersion: '3.0.0' }, log, mockConfig)).toThrow('This plugin requires Matterbridge version >= "3.11.7"');
+  });
+
+  it('should create an instance', () => {
     instance = initializePlugin(matterbridge, log, mockConfig);
-    expect(instance).toBeInstanceOf(TemplatePlatform);
+    expect(instance).toBeInstanceOf(WolPlatform);
     addMatterbridge(instance);
-    expect(instance.matterbridge).toBe(matterbridge);
-    expect(instance.log).toBe(log);
-    expect(instance.config).toBe(mockConfig);
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Initializing platform matterbridge-plugin-template...');
   });
 
-  it('should start with no devices selected', async () => {
-    mockConfig.whiteList = ['No devices'];
+  it('should discover the configured network device', async () => {
     await instance.onStart('Vitest');
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Starting platform matterbridge-plugin-template with reason: Vitest...');
-    await instance.onStart();
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Starting platform matterbridge-plugin-template with reason: no reason provided...');
-    expect(instance.getDevices()).toHaveLength(0);
+    expect(instance.getDevices()).toHaveLength(1);
+    expect(instance.getDeviceById('wol-gaming-pc-aabbccddeeff')).toBeDefined();
   });
 
-  it('should start', async () => {
-    mockConfig.whiteList = [];
-    await instance.onStart('Vitest');
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Starting platform matterbridge-plugin-template with reason: Vitest...');
-    await instance.onStart();
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Starting platform matterbridge-plugin-template with reason: no reason provided...');
-    expect(instance.getDevices()).toHaveLength(2);
+  it('should execute on and off commands', async () => {
+    const device = instance.getDeviceById('wol-gaming-pc-aabbccddeeff');
+    expect(device).toBeDefined();
+    if (!device) return;
+    await device.invokeBehaviorCommand(OnOff, 'on');
+    await device.invokeBehaviorCommand(OnOff, 'off');
+    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, expect.stringContaining('Gaming PC'));
   });
 
-  it('should return the device states from the frontend API', async () => {
-    const notStarted = new TemplatePlatform(matterbridge, log, mockConfig);
-    expect(await notStarted.onFetch('GET', 'devices')).toEqual({});
-    expect(await instance.onFetch('POST', 'devices')).toBeUndefined();
-    expect(await instance.onFetch('GET', 'unknown')).toBeUndefined();
-    // The endpoints are not initialized in the unit test environment, so only the response shape is checked.
-    const states = await instance.onFetch('GET', 'devices');
-    expect(states).toHaveProperty('outlet.onOff');
-    expect(states).toHaveProperty('outlet.onTime');
-    expect(states).toHaveProperty('outlet.offWaitTime');
-    expect(states).toHaveProperty('thermostat');
-    // Only the selected devices are returned: with the thermostat not available, only the outlet is sent
-    const outlet = instance.getDeviceById('outlet1');
-    const getDeviceByIdSpy = vi.spyOn(instance, 'getDeviceById').mockImplementation((id: string) => (id === 'outlet1' ? outlet : undefined));
-    const outletOnly = await instance.onFetch('GET', 'devices');
-    expect(outletOnly).toHaveProperty('outlet');
-    expect(outletOnly).not.toHaveProperty('thermostat');
-    getDeviceByIdSpy.mockRestore();
-    expect(instance.getDeviceById('outlet1')?.configUrl).toBe('./plugins/matterbridge-plugin-template/?device=outlet1');
-    expect(instance.getDeviceById('thermo1')?.configUrl).toBe('./plugins/matterbridge-plugin-template/?device=thermo1');
-    expect(instance.getSelectDevice('SN123456')?.configUrl).toBe('./plugins/matterbridge-plugin-template/?device=outlet1');
-    expect(instance.getSelectDevice('SN654321')?.configUrl).toBe('./plugins/matterbridge-plugin-template/?device=thermo1');
+  it('should return device states from the frontend API', async () => {
+    await expect(instance.onFetch('GET', 'devices')).resolves.toHaveProperty('wol-gaming-pc-aabbccddeeff.name', 'Gaming PC');
   });
 
-  it('should call the command subscribe handlers', async () => {
-    for (const device of instance.getDevices()) {
-      if (device.hasClusterServer(OnOff)) {
-        await device.executeCommandHandler('on', {}, 'onOff', { onOff: false, onTime: 0, offWaitTime: 0 } as any, device);
-        await device.executeCommandHandler('off', {}, 'onOff', { onOff: true, onTime: 10, offWaitTime: 20 } as any, device);
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Command on called on cluster onOff with onOff false, onTime 0 and offWaitTime 0');
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Command off called on cluster onOff with onOff true, onTime 10 and offWaitTime 20');
-
-        await device.invokeBehaviorCommand(OnOff, 'on');
-        await device.invokeBehaviorCommand(OnOff, 'off');
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, expect.stringContaining('Command on executed on cluster onOff with onOff true, onTime '));
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, expect.stringContaining('Command off executed on cluster onOff with onOff false, onTime '));
-      }
-      if (device.hasClusterServer(Thermostat)) {
-        await device.executeCommandHandler(
-          'setpointRaiseLower',
-          { mode: Thermostat.SetpointRaiseLowerMode.Both, amount: 10 },
-          'thermostat',
-          { systemMode: Thermostat.SystemMode.Auto, occupiedHeatingSetpoint: 21, occupiedCoolingSetpoint: 25 } as any,
-          device,
-        );
-        expect(loggerLogSpy).toHaveBeenCalledWith(
-          LogLevel.INFO,
-          'Command setpointRaiseLower called on cluster thermostat with systemMode 1, occupiedHeatingSetpoint 21 and occupiedCoolingSetpoint 25',
-        );
-        await device.invokeBehaviorCommand(Thermostat, 'setpointRaiseLower', { mode: Thermostat.SetpointRaiseLowerMode.Both, amount: 10 });
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, expect.stringContaining('Command setpointRaiseLower executed on cluster thermostat with systemMode '));
-
-        const offlineContext = { fabric: undefined } as ActionContext;
-        device.eventsOf('thermostat').systemMode$Changed?.emit(Thermostat.SystemMode.Off, Thermostat.SystemMode.Auto, offlineContext);
-        device.eventsOf('thermostat').occupiedCoolingSetpoint$Changed?.emit(27, 25, offlineContext);
-        device.eventsOf('thermostat').occupiedHeatingSetpoint$Changed?.emit(19, 21, offlineContext);
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Attribute systemMode changed offline from 1 to 0');
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Attribute occupiedCoolingSetpoint changed offline from 25 to 27');
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Attribute occupiedHeatingSetpoint changed offline from 21 to 19');
-
-        const onlineContext = { fabric: 1 } as ActionContext;
-        device.eventsOf('thermostat').systemMode$Changed?.emit(Thermostat.SystemMode.Off, Thermostat.SystemMode.Auto, onlineContext);
-        device.eventsOf('thermostat').occupiedCoolingSetpoint$Changed?.emit(27, 25, onlineContext);
-        device.eventsOf('thermostat').occupiedHeatingSetpoint$Changed?.emit(19, 21, onlineContext);
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Attribute systemMode changed online from 1 to 0');
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Attribute occupiedCoolingSetpoint changed online from 25 to 27');
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Attribute occupiedHeatingSetpoint changed online from 21 to 19');
-      }
-    }
+  it('should execute device actions from the frontend API', async () => {
+    await expect(
+      instance.onFetch('POST', 'action', undefined, {
+        id: 'wol-gaming-pc-aabbccddeeff',
+        action: 'on',
+      }),
+    ).resolves.toEqual({
+      success: true,
+      id: 'wol-gaming-pc-aabbccddeeff',
+      action: 'on',
+    });
+    await expect(
+      instance.onFetch('POST', 'action', undefined, {
+        id: 'wol-gaming-pc-aabbccddeeff',
+        action: 'off',
+      }),
+    ).resolves.toEqual({
+      success: true,
+      id: 'wol-gaming-pc-aabbccddeeff',
+      action: 'off',
+    });
   });
 
-  it('should configure', async () => {
-    await instance.onConfigure();
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Configuring platform matterbridge-plugin-template...');
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, expect.stringContaining('Configuring device'));
+  it('should reject invalid action bodies and unknown devices', async () => {
+    await expect(instance.onFetch('POST', 'action', undefined, {})).resolves.toBeUndefined();
+    await expect(
+      instance.onFetch('POST', 'action', undefined, {
+        id: 'wol-unknown',
+        action: 'on',
+      }),
+    ).resolves.toBeUndefined();
   });
 
-  it('should change logger level', async () => {
-    await instance.onChangeLoggerLevel(LogLevel.DEBUG);
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'onChangeLoggerLevel called with: debug');
+  it('should reject unsupported action values', async () => {
+    await expect(
+      instance.onFetch('POST', 'action', undefined, {
+        id: 'wol-gaming-pc-aabbccddeeff',
+        action: 'toggle',
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('should return a failure when the host does not start within the grace time', async () => {
+    const graceInstance = initializePlugin(matterbridge, log, {
+      ...mockConfig,
+      devices: [
+        {
+          ...mockConfig.devices[0],
+          host: '192.0.2.1',
+          startGraceTime: 1,
+        },
+      ],
+    });
+    await graceInstance.onStart('Vitest');
+
+    await expect(
+      graceInstance.onFetch('POST', 'action', undefined, {
+        id: 'wol-gaming-pc-aabbccddeeff',
+        action: 'on',
+      }),
+    ).resolves.toEqual({
+      success: false,
+      id: 'wol-gaming-pc-aabbccddeeff',
+      action: 'on',
+    });
+
+    await graceInstance.onShutdown('Vitest');
+  });
+
+  it('should reject shutdown when no shutdown command is configured', async () => {
+    const noShutdownInstance = initializePlugin(matterbridge, log, {
+      ...mockConfig,
+      devices: [
+        {
+          ...mockConfig.devices[0],
+          shutdownCommand: undefined,
+        },
+      ],
+    });
+    await noShutdownInstance.onStart('Vitest');
+
+    await expect(
+      noShutdownInstance.onFetch('POST', 'action', undefined, {
+        id: 'wol-gaming-pc-aabbccddeeff',
+        action: 'off',
+      }),
+    ).resolves.toEqual({
+      success: false,
+      id: 'wol-gaming-pc-aabbccddeeff',
+      action: 'off',
+    });
+
+    await noShutdownInstance.onShutdown('Vitest');
+  });
+
+  it('should treat a failed shutdown as success when the host is offline', async () => {
+    const failingShutdownInstance = initializePlugin(matterbridge, log, {
+      ...mockConfig,
+      devices: [
+        {
+          ...mockConfig.devices[0],
+          host: '192.0.2.1',
+          shutdownCommand: 'node -e "process.exit(7)"',
+          shutdownGraceTime: 1,
+        },
+      ],
+    });
+    await failingShutdownInstance.onStart('Vitest');
+
+    await expect(
+      failingShutdownInstance.onFetch('POST', 'action', undefined, {
+        id: 'wol-gaming-pc-aabbccddeeff',
+        action: 'off',
+      }),
+    ).resolves.toEqual({
+      success: true,
+      id: 'wol-gaming-pc-aabbccddeeff',
+      action: 'off',
+    });
+
+    await failingShutdownInstance.onShutdown('Vitest');
   });
 
   it('should shutdown', async () => {
     await instance.onShutdown('Vitest');
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Shutting down platform matterbridge-plugin-template with reason: Vitest...');
     expect(instance.getDevices()).toHaveLength(0);
-
-    // Mock the unregisterOnShutdown behavior
-    mockConfig.unregisterOnShutdown = true;
-    await instance.onShutdown();
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Shutting down platform matterbridge-plugin-template with reason: no reason provided...');
-    expect(instance.getDevices()).toHaveLength(0);
-    mockConfig.unregisterOnShutdown = false;
   });
 });

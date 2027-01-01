@@ -1,17 +1,21 @@
 {
   "config": {
-    "name": "matterbridge-plugin-template",
+    "name": "matterbridge-wol",
     "type": "DynamicPlatform",
+    "devices": [
+      {
+        "name": "Test PC",
+        "mac": "aa:bb:cc:dd:ee:ff",
+        "host": "127.0.0.1",
+        "pingInterval": 30
+      }
+    ],
     "whiteList": [],
     "blackList": [],
     "debug": false,
     "unregisterOnShutdown": false
   },
-  "resetClusterGlobs": [
-    "root.parts.Matterbridge.parts.thermo1.thermostat.*",
-    "root.parts.Matterbridge.parts.outlet1.onOff.*",
-    "root.parts.Matterbridge.parts.outlet1.scenesManagement.*"
-  ],
+  "resetClusterGlobs": [],
   "tests": [
     {
       "name": "Generic device basic composition",

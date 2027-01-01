@@ -1,0 +1,118 @@
+{
+  "title": "Matterbridge Wake on LAN",
+  "description": "matterbridge-wol",
+  "type": "object",
+  "properties": {
+    "name": {
+      "title": "Plugin Name",
+      "type": "string",
+      "readOnly": true,
+      "ui:widget": "hidden"
+    },
+    "type": {
+      "title": "Plugin Type",
+      "type": "string",
+      "readOnly": true,
+      "ui:widget": "hidden"
+    },
+    "devices": {
+      "title": "Network devices",
+      "description": "PCs and servers exposed as Matter on/off devices",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "mac": {
+            "title": "MAC address",
+            "description": "Used to send the Wake on LAN magic packet",
+            "type": "string"
+          },
+          "host": {
+            "title": "IP address or hostname",
+            "description": "Used to periodically check whether the device is online",
+            "type": "string"
+          },
+          "broadcastAddress": {
+            "title": "Broadcast address",
+            "type": "string",
+            "default": "255.255.255.255"
+          },
+          "pingCommand": {
+            "title": "Ping command",
+            "description": "Alternative status command. A zero exit status means online.",
+            "type": "string"
+          },
+          "pingInterval": {
+            "title": "Ping interval",
+            "description": "Seconds between status checks",
+            "type": "integer",
+            "default": 10,
+            "minimum": 1
+          },
+          "pingTimeout": {
+            "title": "Ping timeout",
+            "description": "Seconds",
+            "type": "integer",
+            "default": 1,
+            "minimum": 0
+          },
+          "startGraceTime": {
+            "title": "Start grace time",
+            "description": "Seconds to wait for the host to start responding after a wake request",
+            "type": "integer",
+            "default": 20,
+            "minimum": 0
+          },
+          "shutdownCommand": {
+            "title": "Shutdown command",
+            "description": "Command executed when the Matter switch is turned off",
+            "type": "string"
+          },
+          "shutdownCommandTimeout": {
+            "title": "Shutdown command timeout",
+            "description": "Seconds; zero disables the timeout",
+            "type": "integer",
+            "default": 0,
+            "minimum": 0
+          },
+          "shutdownGraceTime": {
+            "title": "Shutdown grace time",
+            "description": "Seconds to wait for the host to stop responding after a failed shutdown command",
+            "type": "integer",
+            "default": 10,
+            "minimum": 0
+          }
+        },
+        "required": ["name"]
+      }
+    },
+    "debug": {
+      "title": "Enable Debug",
+      "type": "boolean",
+      "default": false
+    },
+    "unregisterOnShutdown": {
+      "title": "Unregister On Shutdown",
+      "type": "boolean",
+      "default": false
+    },
+    "whiteList": {
+      "title": "White List",
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true,
+      "selectFrom": "name"
+    },
+    "blackList": {
+      "title": "Black List",
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true,
+      "selectFrom": "name"
+    }
+  }
+}
