@@ -1,8 +1,8 @@
 # Contributing (v.1.0.1)
 
-Thanks for taking the time to contribute to Matterbridge.
+Thanks for taking the time to contribute to Matterbridge Wake on LAN.
 
-This guide is intentionally **repository-agnostic** so it can be reused across Matterbridge repositories. Each repository may also include extra instructions in its `README*` files. When in doubt, follow the repo-specific documentation.
+This guide applies to the `abcang/matterbridge-wol` repository. Follow the repository-specific documentation in `README.md` and `STYLEGUIDE.md`.
 
 ## Ways to Contribute
 
@@ -22,8 +22,8 @@ This guide is intentionally **repository-agnostic** so it can be reused across M
 - Base your branch on the repository’s intended development branch:
   - Prefer `dev` when the repository uses it.
   - Otherwise, use the default branch (`main`).
-- Follow the repo’s setup instructions (usually in `README.md` / `README-DEV.md`).
-- Run the repository's `npm run runMeBeforePublish` script when available. Its tool order is: `npm run cleanBuild`, `npm run format`, `npm run lint`, `npm run build`, `npm run typecheck`, then `npm run test:coverage`.
+- Follow the setup instructions in `README.md` and `STYLEGUIDE.md`.
+- Run `npm run runMeBeforePublish` when available. Its tool order is: `npm run cleanBuild`, `npm run format`, `npm run lint`, `npm run build`, `npm run typecheck`, then `npm run test:coverage`.
 
 ## Submitting a Pull Request
 
@@ -53,4 +53,4 @@ When filing a bug report, please include:
 
 ## Security
 
-If you believe you’ve found a security issue, avoid posting sensitive details publicly. Contact the maintainers through GitHub or Discord group.
+If you believe you’ve found a security issue, avoid posting sensitive details publicly. Contact the maintainer through GitHub.

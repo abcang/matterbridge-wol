@@ -1,8 +1,8 @@
-# Matterbridge Code of Conduct (v.1.0.0)
+# Matterbridge Wake on LAN Code of Conduct
 
 ## Our Standards
 
-Matterbridge is a technical community built around collaboration, respect, and practical problem-solving.  
+Matterbridge Wake on LAN is a technical project built around collaboration, respect, and practical problem-solving.
 All participants are expected to help keep discussions constructive, inclusive, and focused on improving the project.
 
 Examples of behavior that contribute to a positive environment:
@@ -26,19 +26,17 @@ Examples of unacceptable behavior:
 
 ## Scope
 
-This Code of Conduct applies to Matterbridge project spaces, including:
+This Code of Conduct applies to Matterbridge Wake on LAN project spaces, including:
 
 - GitHub issues, pull requests, discussions, and review comments.
 - Documentation, examples, and other repository content.
-- The Matterbridge Discord community.
 - Other public spaces where a person represents the project or acts as a maintainer or moderator.
 
 ## Reporting
 
 If you experience or witness behavior that violates this Code of Conduct, report it privately to the maintainers.
 
-- GitHub: contact the maintainer via [GitHub](https://github.com/Luligu).
-- Discord: contact a Matterbridge Discord moderator or maintainer directly.
+- GitHub: contact the maintainer via [GitHub](https://github.com/abcang).
 
 When possible, include:
 
@@ -68,5 +66,5 @@ Maintainers will handle reports as privately as practical and will share informa
 
 ## Project Commitment
 
-Matterbridge welcomes contributors, users, and community members who engage respectfully and constructively.  
+Matterbridge Wake on LAN welcomes contributors, users, and community members who engage respectfully and constructively.
 By participating in this project, you agree to follow this Code of Conduct.

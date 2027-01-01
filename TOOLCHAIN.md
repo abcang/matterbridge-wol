@@ -1,11 +1,13 @@
-## Repository toolchain (v.1.0.1)
+## Repository toolchain
 
-This repository uses a new toolchain. It replaces the traditional TypeScript / ESLint / Prettier / Jest stack with a faster and lighter setup.
+This repository uses TypeScript ESM, TypeScript Native, Vitest, oxlint, and oxfmt.
 
-- **No `typescript 6.x` package** — replaced by [TypeScript Native 7.x](https://github.com/microsoft/typescript-go).
-- **No ESLint, no Prettier** — replaced by the native [oxc](https://oxc.rs) stack: [oxlint](https://oxc.rs/docs/guide/usage/linter.html) for linting and [oxfmt](https://oxc.rs/docs/guide/usage/formatter.html) for formatting.
-- **No Jest** — replaced by [Vitest](https://vitest.dev), which is much faster and natively supports ESM without extra configuration.
-- **Far fewer development dependencies** — the number of installed packages drops from **~600** to **~75**. A clean install is much faster.
-- **Much faster linting and formatting** — oxlint and oxfmt run in a fraction of the time required by the ESLint / Prettier pipeline.
-- **Much faster builds** — tsgo compiles the project in a fraction of the time required by the standard `tsc` build.
-- **Editor support** — use the VS Code extensions for tsgo and oxc to get the same experience in the editor.
+- Build: `npm run build`
+- Type check: `npm run typecheck`
+- Test: `npm run test`
+- Test with coverage: `npm run test:coverage`
+- Lint: `npm run lint`
+- Format check: `npm run format:check`
+- Full pre-publish validation: `npm run runMeBeforePublish`
+
+Use the scripts in `package.json` rather than invoking the underlying tools directly.
