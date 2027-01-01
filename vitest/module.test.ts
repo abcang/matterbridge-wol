@@ -59,6 +59,32 @@ vi.mock('node:child_process', () => ({
   }),
 }));
 
+vi.mock('node:dgram', () => ({
+  createSocket: vi.fn(() => {
+    type MockSocket = {
+      once: (event: string, listener: (error?: Error) => void) => MockSocket;
+      bind: (callback: () => void) => MockSocket;
+      setBroadcast: (enabled: boolean) => MockSocket;
+      send: (packet: Buffer, port: number, address: string, callback: (error?: Error | null) => void) => MockSocket;
+      close: () => MockSocket;
+    };
+    const socket: MockSocket = {
+      once: (_event: string, _listener: (error?: Error) => void): MockSocket => socket,
+      bind: (callback: () => void): MockSocket => {
+        queueMicrotask(callback);
+        return socket;
+      },
+      setBroadcast: (_enabled: boolean): MockSocket => socket,
+      send: (_packet: Buffer, _port: number, _address: string, callback: (error?: Error | null) => void): MockSocket => {
+        queueMicrotask(() => callback(null));
+        return socket;
+      },
+      close: (): MockSocket => socket,
+    };
+    return socket;
+  }),
+}));
+
 const NAME = 'WolPlugin';
 const MATTER_PORT = 6001;
 
