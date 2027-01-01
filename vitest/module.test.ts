@@ -46,8 +46,11 @@ vi.mock('node:child_process', () => ({
     );
   }),
   spawn: vi.fn(() => {
-    const child = {
-      once: (event: string, listener: (value?: number | Error) => void) => {
+    type MockChild = {
+      once: (event: string, listener: (value?: number | Error) => void) => MockChild;
+    };
+    const child: MockChild = {
+      once: (event: string, listener: (value?: number | Error) => void): MockChild => {
         if (event === 'close') queueMicrotask(() => listener(1));
         return child;
       },
