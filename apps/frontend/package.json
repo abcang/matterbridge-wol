@@ -1,8 +1,8 @@
 {
-  "name": "matterbridge-template-frontend",
+  "name": "matterbridge-wol-frontend",
   "version": "1.0.0",
-  "description": "Frontend for the matterbridge-template plugin",
-  "author": "https://github.com/Luligu",
+  "description": "Frontend for the matterbridge-wol plugin",
+  "author": "abcang",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",

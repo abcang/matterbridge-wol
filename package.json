@@ -1,26 +1,21 @@
 {
-  "name": "matterbridge-plugin-template",
-  "version": "3.0.1",
-  "description": "Matterbridge Template Plugin",
-  "author": "https://github.com/Luligu",
+  "name": "matterbridge-wol",
+  "version": "1.0.0",
+  "description": "Wake and shut down network computers from Matterbridge",
+  "author": "abcang",
   "license": "Apache-2.0",
-  "homepage": "https://www.npmjs.com/package/matterbridge-plugin-template",
-  "private": true,
+  "homepage": "https://github.com/abcang/matterbridge-wol",
+  "private": false,
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Luligu/matterbridge-plugin-template.git"
+    "url": "git+https://github.com/abcang/matterbridge-wol.git"
   },
   "bugs": {
-    "url": "https://github.com/Luligu/matterbridge-plugin-template/issues"
-  },
-  "funding": {
-    "type": "buymeacoffee",
-    "url": "https://www.buymeacoffee.com/luligugithub"
+    "url": "https://github.com/abcang/matterbridge-wol/issues"
   },
   "keywords": [
     "matterbridge",
     "plugin",
-    "template",
     "matter.js",
     "matter-node.js",
     "matter",
