@@ -1,7 +1,7 @@
 /**
  * @file apps/frontend/vitest/theme.test.ts
  * @description Tests for the frontend application theme.
- * @author Luligu
+ * @author abcang
  */
 
 import { describe, expect, it } from 'vitest';
@@ -14,8 +14,8 @@ describe('createAppTheme', () => {
 
     expect(theme.palette.mode).toBe('light');
     expect(theme.palette.primary.main).toBe('#1976d2');
-    expect(theme.palette.background.default).toBe('#fff');
-    expect(theme.palette.background.paper).toBe('#fff');
+    expect(theme.palette.background.default).toBe('#eef2f7');
+    expect(theme.palette.background.paper).toBe('#ffffff');
   });
 
   it('should create a dark theme when the mode is dark', () => {
@@ -23,7 +23,7 @@ describe('createAppTheme', () => {
 
     expect(theme.palette.mode).toBe('dark');
     expect(theme.palette.primary.main).toBe('#1976d2');
-    expect(theme.palette.background.default).toBe('#121212');
-    expect(theme.palette.background.paper).toBe('#121212');
+    expect(theme.palette.background.default).toBe('#101827');
+    expect(theme.palette.background.paper).toBe('#1a2433');
   });
 });

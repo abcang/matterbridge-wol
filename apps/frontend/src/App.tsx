@@ -1,52 +1,15 @@
 import Brightness4Icon from '@mui/icons-material/Brightness4';
 import Brightness7Icon from '@mui/icons-material/Brightness7';
 import BrightnessAutoIcon from '@mui/icons-material/BrightnessAuto';
-import { Box, Card, CardContent, Chip, Container, CssBaseline, IconButton, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Card, CardContent, Chip, Container, CssBaseline, IconButton, Tooltip, Typography } from '@mui/material';
 import { ThemeProvider } from '@mui/material/styles';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { getPluginApiUrl, isDeviceStates, readJson, type DeviceStates, type NetworkDeviceState } from './api.ts';
 import matterbridgeLogo from './assets/matterbridge.svg';
 import { createAppTheme, DARK_QUERY, type ThemeMode, type ThemePreference } from './theme.ts';
 
 const THEME_MODE_KEY = 'themeMode';
-
-/**
- * The device states returned by the plugin API (GET api/devices), as raw Matter values:
- * setpoints in centi-degrees Celsius and times in tenths of a second. Null when unavailable.
- */
-export interface DeviceStates {
-  outlet?: { onOff: boolean | null; onTime?: number | null; offWaitTime?: number | null };
-  thermostat?: { systemMode: number | null; occupiedHeatingSetpoint: number | null; occupiedCoolingSetpoint: number | null };
-}
-
-type ChipColor = 'default' | 'info' | 'success' | 'warning';
-
-const SYSTEM_MODES: Partial<Record<number, { label: string; color: ChipColor }>> = {
-  0: { label: 'Off', color: 'default' },
-  1: { label: 'Auto', color: 'success' },
-  3: { label: 'Cool', color: 'info' },
-  4: { label: 'Heat', color: 'warning' },
-};
-
-/**
- * Formats a raw Matter setpoint (centi-degrees Celsius) in °C, or a dash when the value is unavailable.
- *
- * @param {number | null | undefined} value - The setpoint in centi-degrees Celsius.
- * @returns {string} The formatted setpoint.
- */
-function formatSetpoint(value: number | null | undefined): string {
-  return typeof value === 'number' ? `${(value / 100).toFixed(2)} °C` : '—';
-}
-
-/**
- * Formats a raw Matter time (tenths of a second) in seconds, or a dash when the value is unavailable.
- *
- * @param {number | null | undefined} value - The time in tenths of a second.
- * @returns {string} The formatted time.
- */
-function formatSeconds(value: number | null | undefined): string {
-  return typeof value === 'number' ? `${(value / 10).toFixed(1)} s` : '—';
-}
 
 /**
  * Reads the saved theme preference from localStorage, defaulting to 'auto'.
@@ -76,7 +39,7 @@ function Header({ preference, onToggleTheme }: { preference: ThemePreference; on
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
         <img src={matterbridgeLogo} alt="Matterbridge" width={64} height={64} />
         <Typography variant="h4" component="h1">
-          Matterbridge plugin template
+          Matterbridge Wake on LAN
         </Typography>
       </Box>
       <Tooltip title={`Theme: ${preference}. Switch to ${NEXT_PREFERENCE[preference]}`}>
@@ -89,57 +52,57 @@ function Header({ preference, onToggleTheme }: { preference: ThemePreference; on
 }
 
 /**
- * A small card showing the state of the outlet device.
+ * A small card showing the state of a network device.
  *
  * @param {object} props - The component props.
- * @param {DeviceStates['outlet']} props.outlet - The outlet state.
+ * @param {string} props.id - Stable Matter endpoint ID.
+ * @param {NetworkDeviceState} props.device - Network device state.
+ * @param {(action: 'on' | 'off') => Promise<void>} props.onAction - Executes a device action.
+ * @param {boolean} props.isActionRunning - Whether an action is currently running.
  * @returns {JSX.Element} The rendered card.
  */
-function OutletCard({ outlet }: { outlet: DeviceStates['outlet'] }) {
-  const onOff = outlet?.onOff;
+function NetworkDeviceCard({
+  id,
+  device,
+  onAction,
+  isActionRunning,
+}: {
+  id: string;
+  device: NetworkDeviceState;
+  onAction: (action: 'on' | 'off') => Promise<void>;
+  isActionRunning: boolean;
+}) {
+  const onOff = device.onOff;
   return (
-    <Card sx={{ minWidth: 240, flex: '1 1 240px' }}>
+    <Card sx={{ minWidth: 240, flex: '1 1 240px' }} data-device-id={id}>
       <CardContent>
         <Typography variant="h6" component="h2" gutterBottom>
-          Outlet
+          {device.name}
         </Typography>
         <Chip label={onOff === true ? 'On' : onOff === false ? 'Off' : '—'} color={onOff === true ? 'success' : 'default'} />
-        <Typography variant="body2" sx={{ mt: 1 }}>
-          On time: {formatSeconds(outlet?.onTime)}
-        </Typography>
-        <Typography variant="body2">Off wait time: {formatSeconds(outlet?.offWaitTime)}</Typography>
+        {device.mac && <Typography variant="body2">MAC: {device.mac}</Typography>}
+        {device.host && <Typography variant="body2">Host: {device.host}</Typography>}
+        {device.broadcastAddress && <Typography variant="body2">Broadcast: {device.broadcastAddress}</Typography>}
+        {device.actionError && (
+          <Typography variant="body2" color="error" sx={{ mt: 1 }}>
+            {device.actionError}
+          </Typography>
+        )}
+        <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
+          <Button variant="contained" color="success" disabled={isActionRunning || device.isWakeInProgress} onClick={() => void onAction('on')}>
+            {device.isWakeInProgress ? 'Starting' : 'Start'}
+          </Button>
+          <Button variant="outlined" color="error" disabled={isActionRunning} onClick={() => void onAction('off')}>
+            Shutdown
+          </Button>
+        </Box>
       </CardContent>
     </Card>
   );
 }
 
 /**
- * A small card showing the state of the thermostat device.
- *
- * @param {object} props - The component props.
- * @param {DeviceStates['thermostat']} props.thermostat - The thermostat state.
- * @returns {JSX.Element} The rendered card.
- */
-function ThermostatCard({ thermostat }: { thermostat: DeviceStates['thermostat'] }) {
-  const mode = thermostat?.systemMode;
-  const modeChip: { label: string; color: ChipColor } =
-    mode === null || mode === undefined ? { label: '—', color: 'default' } : (SYSTEM_MODES[mode] ?? { label: `${mode}`, color: 'default' });
-  return (
-    <Card sx={{ minWidth: 240, flex: '1 1 240px' }}>
-      <CardContent>
-        <Typography variant="h6" component="h2" gutterBottom>
-          Thermostat
-        </Typography>
-        <Chip label={modeChip.label} color={modeChip.color} sx={{ mb: 1 }} />
-        <Typography variant="body2">Heating setpoint: {formatSetpoint(thermostat?.occupiedHeatingSetpoint)}</Typography>
-        <Typography variant="body2">Cooling setpoint: {formatSetpoint(thermostat?.occupiedCoolingSetpoint)}</Typography>
-      </CardContent>
-    </Card>
-  );
-}
-
-/**
- * Single-page app for the matterbridge plugin template frontend.
+ * Single-page app for the Matterbridge Wake on LAN frontend.
  *
  * @returns {JSX.Element} The rendered page.
  */
@@ -153,21 +116,27 @@ export default function App() {
   const deviceId = new URLSearchParams(window.location.search).get('device');
   const [devices, setDevices] = useState<DeviceStates | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [runningActionId, setRunningActionId] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     const loadDevices = async () => {
       try {
-        const response = await fetch(`${import.meta.env.BASE_URL}api/devices`, { signal: controller.signal, headers: { Accept: 'application/json' } });
+        const response = await fetch(getPluginApiUrl('devices'), { signal: controller.signal, headers: { Accept: 'application/json' } });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data: DeviceStates = await response.json();
+        const data: unknown = await readJson(response);
+        if (!isDeviceStates(data)) throw new Error('API returned invalid device states');
         setDevices(data);
       } catch (err: unknown) {
         setError(String(err));
       }
     };
     void loadDevices();
-    return () => controller.abort();
+    const pollingTimer = window.setInterval(() => void loadDevices(), 3000);
+    return () => {
+      controller.abort();
+      window.clearInterval(pollingTimer);
+    };
   }, []);
 
   // Follow OS or browser color scheme changes (used only when the preference is 'auto')
@@ -186,9 +155,34 @@ export default function App() {
     });
   }, []);
 
-  // The plugin API only returns the selected devices, so only their cards are shown
-  const showOutlet = (!deviceId || deviceId === 'outlet1') && devices?.outlet !== undefined;
-  const showThermostat = (!deviceId || deviceId === 'thermo1') && devices?.thermostat !== undefined;
+  const runDeviceAction = useCallback(async (id: string, action: 'on' | 'off') => {
+    setRunningActionId(id);
+    setError(null);
+    try {
+      const response = await fetch(getPluginApiUrl('action'), {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, action }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const result: unknown = await readJson(response);
+      if (!result || typeof result !== 'object' || Array.isArray(result) || !('success' in result) || typeof result.success !== 'boolean') {
+        throw new Error('API returned invalid action result');
+      }
+      const statesResponse = await fetch(getPluginApiUrl('devices'), { headers: { Accept: 'application/json' } });
+      if (!statesResponse.ok) throw new Error(`HTTP ${statesResponse.status}`);
+      const states: unknown = await readJson(statesResponse);
+      if (!isDeviceStates(states)) throw new Error('API returned invalid device states');
+      setDevices(states);
+      if (!result.success) throw new Error(`${action === 'on' ? 'Start' : 'Shutdown'} command failed`);
+    } catch (err: unknown) {
+      setError(String(err));
+    } finally {
+      setRunningActionId(null);
+    }
+  }, []);
+
+  const visibleDevices = devices ? Object.entries(devices).filter(([id]) => !deviceId || id === deviceId) : [];
 
   return (
     <ThemeProvider theme={theme}>
@@ -197,9 +191,18 @@ export default function App() {
         <Header preference={preference} onToggleTheme={toggleTheme} />
         {error && <Typography color="error">Cannot load the device states: {error}</Typography>}
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
-          {showOutlet && <OutletCard outlet={devices?.outlet} />}
-          {showThermostat && <ThermostatCard thermostat={devices?.thermostat} />}
-          {devices !== null && !showOutlet && !showThermostat && <Typography>No devices selected</Typography>}
+          {visibleDevices.map(([id, device]) => (
+            <NetworkDeviceCard
+              key={id}
+              id={id}
+              device={device}
+              isActionRunning={runningActionId === id}
+              onAction={async (action) => {
+                await runDeviceAction(id, action);
+              }}
+            />
+          ))}
+          {devices !== null && visibleDevices.length === 0 && <Typography>No devices selected</Typography>}
         </Box>
       </Container>
     </ThemeProvider>
